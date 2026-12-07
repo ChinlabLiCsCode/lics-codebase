@@ -139,6 +139,9 @@ def plot_results(config):
         subdf = df
         mloop_session = None
 
+    # Lexsort the column MultiIndex, otherwise every lookup raises a PerformanceWarning.
+    subdf = subdf.sort_index(axis=1)
+
     def get_col(name):
         col = (name, '') if (name, '') in subdf.columns else name
         return subdf[col].astype(float)
@@ -161,8 +164,11 @@ def plot_results(config):
 
     ncols = math.ceil(math.sqrt(n))
     nrows = math.ceil(n / ncols)
-    fig, axes = plt.subplots(nrows, ncols, figsize=(5 * ncols, 4 * nrows),
-                             squeeze=False)
+    # lyse reuses figure 1 across shots and ignores figsize kwargs, so resize it
+    # explicitly instead of passing figsize to plt.subplots.
+    fig = plt.figure()
+    fig.set_size_inches(5 * ncols, 4 * nrows)
+    axes = fig.subplots(nrows, ncols, squeeze=False)
     axes_flat = axes.flatten()
 
     for i, name in enumerate(param_names):

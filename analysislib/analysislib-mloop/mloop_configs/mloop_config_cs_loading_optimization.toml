@@ -6,7 +6,7 @@
 mock = false
 
 [ANALYSIS]
-cost_key = ["live_image_analysis", "rho_2d (atoms/um^2)"]
+cost_key = ["mot_loading_counts_analysis", "loading_rate (counts/ms/s)"]
 maximize = true
 ignore_bad = false # true
 analysislib_console_log_level = 20
@@ -14,7 +14,7 @@ analysislib_file_log_level = 10
 groups = ["Cs_MOT_params"]
 
 [MLOOP]
-num_training_runs = 50
+num_training_runs = 30
 max_num_runs_without_better_params = 100
 max_num_runs = 500
 trust_region = 0.2
@@ -56,29 +56,29 @@ start = 1.5
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C1_CsMOT]
 global_name = 'Zeeman_C1_CsMOT'
 min = 0
-max = 2
+max = 5
 start = 0
 
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C2_CsMOT]
 global_name = 'Zeeman_C2_CsMOT'
 min = 0
-max = 2
+max = 5
 start = 0.417
 
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C3_CsMOT]
 global_name = 'Zeeman_C3_CsMOT'
 min = 0
-max = 2
+max = 5
 start = 0.139
 
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C4_CsMOT]
 global_name = 'Zeeman_C4_CsMOT'
 min = 0
-max = 2
+max = 5
 start = 0.043
 
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C5_CsMOT]
 global_name = 'Zeeman_C5_CsMOT'
 min = 0
-max = 2
+max = 5
 start = 0.45

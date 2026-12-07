@@ -27,42 +27,42 @@ console_log_level = 0
 # Bias X
 [MLOOP_PARAMS.Cs_Molasses_params.Bias_X_HH_Molasses]
 global_name = 'Bias_X_HH_Molasses'
-min = -8
-max = 8
+min = -10
+max = 10
 start = 1
 
 [MLOOP_PARAMS.Cs_Molasses_params.Bias_X_AH_Molasses]
 global_name = 'Bias_X_AH_Molasses'
-min = -8
-max = 8
+min = -10
+max = 10
 start = 0
 
 
 # Bias Y
 [MLOOP_PARAMS.Cs_Molasses_params.Bias_Y_HH_Molasses]
 global_name = 'Bias_Y_HH_Molasses'
-min = -8
-max = 8
+min = -10
+max = 10
 start = -2.35
 
 [MLOOP_PARAMS.Cs_Molasses_params.Bias_Y_AH_Molasses]
 global_name = 'Bias_Y_AH_Molasses'
-min = -8
-max = 8
+min = -10
+max = 10
 start = 0
 
 
 # Bias Z
 [MLOOP_PARAMS.Cs_Molasses_params.Bias_Z_HH_Molasses]
 global_name = 'Bias_Z_HH_Molasses'
-min = -8
-max = 8
+min = -10
+max = 10
 start = -2
 
 [MLOOP_PARAMS.Cs_Molasses_params.Bias_Z_AH_Molasses]
 global_name = 'Bias_Z_AH_Molasses'
-min = -8
-max = 8
+min = -10
+max = 10
 start = 0
 
 # 3D MOT AOM amplitude
@@ -92,6 +92,6 @@ start = 6.45
 # Molasses time
 [MLOOP_PARAMS.Cs_Molasses_params.Cs_Molasses_Time]
 global_name = 'Cs_Molasses_Time'
-min = 0
+min = 0.001
 max = 0.2
 start = 0.05

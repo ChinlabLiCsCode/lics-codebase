@@ -38,42 +38,42 @@ start = 0.18
 # Bias X
 [MLOOP_PARAMS.Cs_MOT_params.Bias_X_HH_CsMOT]
 global_name = 'Bias_X_HH_CsMOT'
-min = -8
-max = 8
+min = -10
+max = 10
 start = 1.5
 
 [MLOOP_PARAMS.Cs_MOT_params.Bias_X_AH_CsMOT]
 global_name = 'Bias_X_AH_CsMOT'
-min = -8
-max = 8
+min = -10
+max = 10
 start = 0
 
 
 # Bias Y
 [MLOOP_PARAMS.Cs_MOT_params.Bias_Y_HH_CsMOT]
 global_name = 'Bias_Y_HH_CsMOT'
-min = -8
-max = 8
+min = -10
+max = 10
 start = -3
 
 [MLOOP_PARAMS.Cs_MOT_params.Bias_Y_AH_CsMOT]
 global_name = 'Bias_Y_AH_CsMOT'
-min = -8
-max = 8
+min = -10
+max = 10
 start = 0
 
 
 # Bias Z
 [MLOOP_PARAMS.Cs_MOT_params.Bias_Z_HH_CsMOT]
 global_name = 'Bias_Z_HH_CsMOT'
-min = -8
-max = 8
+min = -10
+max = 10
 start = -3
 
 [MLOOP_PARAMS.Cs_MOT_params.Bias_Z_AH_CsMOT]
 global_name = 'Bias_Z_AH_CsMOT'
-min = -8
-max = 8
+min = -10
+max = 10
 start = 0
 
 # 3D MOT AOM amplitude
@@ -106,53 +106,53 @@ start = 6.51
 global_name = 'Cs_2DMOT_X_minus_CsMOT'
 min = 0
 max = 2.9
-start = 1.5
+start = 0
 
 [MLOOP_PARAMS.Cs_MOT_params.Cs_2DMOT_X_plus_CsMOT]
 global_name = 'Cs_2DMOT_X_plus_CsMOT'
 min = 0
 max = 2.9
-start = 1.5
+start = 0
 
 [MLOOP_PARAMS.Cs_MOT_params.Cs_2DMOT_Y_minus_CsMOT]
 global_name = 'Cs_2DMOT_Y_minus_CsMOT'
 min = 0
 max = 2.9
-start = 1.5
+start = 0
 
 [MLOOP_PARAMS.Cs_MOT_params.Cs_2DMOT_Y_plus_CsMOT]
 global_name = 'Cs_2DMOT_Y_plus_CsMOT'
 min = 0
 max = 2.9
-start = 1.5
+start = 0
 
 # Zeeman 
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C1_CsMOT]
 global_name = 'Zeeman_C1_CsMOT'
 min = 0
-max = 2
+max = 4
 start = 0
 
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C2_CsMOT]
 global_name = 'Zeeman_C2_CsMOT'
 min = 0
-max = 2
+max = 4
 start = 0.417
 
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C3_CsMOT]
 global_name = 'Zeeman_C3_CsMOT'
 min = 0
-max = 2
+max = 4
 start = 0.139
 
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C4_CsMOT]
 global_name = 'Zeeman_C4_CsMOT'
 min = 0
-max = 2
+max = 4
 start = 0.043
 
 [MLOOP_PARAMS.Cs_MOT_params.Zeeman_C5_CsMOT]
 global_name = 'Zeeman_C5_CsMOT'
 min = 0
-max = 2
+max = 4
 start = 0.45

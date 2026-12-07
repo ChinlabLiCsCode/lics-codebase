@@ -50,6 +50,10 @@ class IDSCamera(Device):
     advancing labscript time, so use ``hf.Shot.marker_times()`` to put markers
     on this time base. Shots taken before this convention have no 'time_base'
     attribute on the group and are measured from BLACS programming time.
+
+    The group's 'exposure_us' attribute is the exposure in use when the shot
+    started, which the BLACS slider may have moved away from
+    ``manual_mode_exposure_time_ms``. Shots from before December 2026 lack it.
     """
 
     description = 'IDS Peak Camera'

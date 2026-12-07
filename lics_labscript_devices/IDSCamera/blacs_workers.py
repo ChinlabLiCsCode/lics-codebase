@@ -411,6 +411,9 @@ class IDSCameraWorker(Worker):
         # wall-clock time -- see _save_images_to_h5.
         self._record_t0 = time.perf_counter()
         self._record_t0_wall = time.time()
+        # The BLACS slider (and its saved front-panel state) can leave the
+        # exposure anywhere, so the connection table's value is no record of it.
+        self._record_exposure_us = self._exposure_us
         self._recording = True
         self.h5_filepath = h5_filepath
         return {}
@@ -501,6 +504,11 @@ class IDSCameraWorker(Worker):
             grp = f.require_group(f'images/{self.device_name}/{orientation}')
             grp.attrs['camera'] = self.device_name
             grp.attrs['failed_shot'] = False
+            grp.attrs['exposure_us'] = self._record_exposure_us
+            if self._exposure_us != self._record_exposure_us:
+                print(f"IDS camera: exposure changed during the shot, from "
+                      f"{self._record_exposure_us:g} to {self._exposure_us:g} us; "
+                      "the shot records the value at the start.")
             # Which zero the timestamps are measured from, so analysis of old
             # shots (no attribute -> 'programming') stays interpretable.
             grp.attrs['time_base'] = 'sequence' if offset is not None else 'programming'

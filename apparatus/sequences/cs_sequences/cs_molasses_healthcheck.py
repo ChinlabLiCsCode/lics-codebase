@@ -14,6 +14,9 @@ if __name__ == '__main__':
 
     # pause for line trigger at 1ms
     t = 0.001
+    ct.Li_MOT_Shutter__b1c31.go_low(t)
+    ct.Li_Rep_Shutter__b2c01.go_low(t)
+    ct.Li_Zeeman_Shutter__b2c03.go_low(t)
     add_time_marker(t, "Waiting for line trigger")
     wait('line_trigger', t, timeout=0.1)
 
@@ -57,4 +60,7 @@ if __name__ == '__main__':
 
     # end sequence
     t += 0.001
+    ct.Li_MOT_Shutter__b1c31.go_low(t)
+    ct.Li_Rep_Shutter__b2c01.go_low(t)
+    ct.Li_Zeeman_Shutter__b2c03.go_low(t)
     stop(t)
