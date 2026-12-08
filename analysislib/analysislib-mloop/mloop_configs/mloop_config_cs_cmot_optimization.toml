@@ -15,7 +15,7 @@ groups = ["Cs_CMOT_params"]
 
 [MLOOP]
 num_training_runs = 50
-max_num_runs_without_better_params = 100
+max_num_runs_without_better_params = 25
 max_num_runs = 500
 trust_region = 0.2
 cost_has_noise = true
@@ -29,13 +29,13 @@ console_log_level = 0
 global_name = 'Bitter_V_AH_CsCMOT1'
 min = 0.02
 max = 0.8
-start = 0.5
+start = 0.07
 
 [MLOOP_PARAMS.Cs_CMOT_params.Bitter_V_AH_CsCMOT2]
 global_name = 'Bitter_V_AH_CsCMOT2'
 min = 0.02
 max = 0.9
-start = 0.75
+start = 0.13
 
 # Bias X
 [MLOOP_PARAMS.Cs_CMOT_params.Bias_X_HH_CsCMOT]

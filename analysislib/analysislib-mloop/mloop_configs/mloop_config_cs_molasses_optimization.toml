@@ -15,7 +15,7 @@ groups = ["Cs_Molasses_params"]
 
 [MLOOP]
 num_training_runs = 50
-max_num_runs_without_better_params = 100
+max_num_runs_without_better_params = 25
 max_num_runs = 500
 trust_region = 0.2
 cost_has_noise = true
