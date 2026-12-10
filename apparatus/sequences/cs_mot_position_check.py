@@ -1,7 +1,6 @@
 from labscript import start, stop, add_time_marker, wait
 from apparatus.connection_table import ConnectionTable
-from apparatus.sequences.cs_sequences.cs_subsequences import *
-
+from apparatus.sequences.cs_subsequences import *
 
 if __name__ == '__main__':
     ct = ConnectionTable()
@@ -21,17 +20,18 @@ if __name__ == '__main__':
     #turn off the MOT first
     ct.Cs_Rep_Shutter__b1c12.disable(t+0.01)
 
-    #############################################First imaging sequence (no 2d mot)###################
+    #############################################First imaging sequence (no coil ramp)###################
     # Cs_MOT_Loading
     t = 0.1
     add_time_marker(t, 'First Cs_MOT_Loading')
     t = Cs_MOT_Loading(t, ct)
-    #turn off the 2d mot coils
-    ct.Cs_2DMOT_Shutter__b1c01.disable(t+0.010)
 
     # wait for MOT to load
     t += Cs_MOT_Load_Time
     add_time_marker(t, 'First Cs_MOT_Loading_End')
+
+    #wait ramp time even though there's no ramp
+    t+=Coil_Ramp_Time
 
     # TOF - kill all trapping beams
     add_time_marker(t, 'TOF 1')
@@ -48,7 +48,7 @@ if __name__ == '__main__':
     t = Cs_LF_H_Imaging(t, ct, image_num=1)
 
 
-    ########################################Second imaging sequence (with 2d mot)###################
+    ########################################Second imaging sequence (with coil ramp)###################
     # Cs_MOT_Loading
     t += 0.4
     add_time_marker(t, 'Second Cs_MOT_Loading')
@@ -57,6 +57,13 @@ if __name__ == '__main__':
     # wait for MOT to load
     t += Cs_MOT_Load_Time
     add_time_marker(t, 'Second Cs_MOT_Loading_End')
+
+    #ramp the field down
+    add_time_marker(t, "Ramp the bitter coil fields to 0")
+    ct.Bitter_V_AH.ramp(t, Coil_Ramp_Time, Bitter_V_AH_CsMOT, 0.01, ct.COARSE)
+    ct.Bitter_V_HH.ramp(t, Coil_Ramp_Time, Bitter_V_HH_CsMOT, 0, ct.COARSE)
+
+    t+=Coil_Ramp_Time
 
     # TOF - kill all trapping beams
     add_time_marker(t, 'TOF 2')

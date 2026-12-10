@@ -20,9 +20,9 @@ def Cs_MOT_Loading(t, ct: ConnectionTable, set_statics=True):
     ct.Cs_3DMOT_AO_AM__b3c21.constant(t, Cs_3DMOT_AO_AM_CsMOT)
     
     # close Li shutters
-    # ct.Li_Rep_Shutter__b2c01.disable(t)
-    # ct.Li_MOT_Shutter__b1c31.disable(t)
-    # ct.Li_Zeeman_Shutter__b2c03.disable(t)
+    ct.Li_Rep_Shutter__b2c01.disable(t)
+    ct.Li_MOT_Shutter__b1c31.disable(t)
+    ct.Li_Zeeman_Shutter__b2c03.disable(t)
 
     # open the Cs shutters
     ct.Cs_Zeeman_Shutter__b1c17.enable(t)
@@ -326,10 +326,10 @@ def Cs_LF_H_Imaging(t, ct: ConnectionTable, image_num):
     ct.Cs_LFImg_AO_Sw__b1c10.enable(t+0.030)
 
     # V OP beam
-    ct.Cs_OP_AO_Sw__b1c08.disable(t-0.015)
-    ct.Cs_VOP_Shutter__b1c16.enable(t-0.014)
-    ct.Cs_OP_AO_AM__b3c25.constant(t-0.001, 3)
-    ct.Cs_OP_AO_Sw__b1c08.enable(t-0.001)
+    ct.Cs_OP_AO_Sw__b1c08.disable(t-0.020)
+    ct.Cs_VOP_Shutter__b1c16.enable(t-0.020)
+    ct.Cs_OP_AO_AM__b3c25.constant(t-0.002, 5)
+    ct.Cs_OP_AO_Sw__b1c08.enable(t-0.002)
     ct.Cs_OP_AO_Sw__b1c08.disable(t+Img_Pulse_Length_CsLFHImg)
     ct.Cs_VOP_Shutter__b1c16.disable(t-0.001)
     ct.Cs_OP_AO_Sw__b1c08.enable(t+0.010)
@@ -362,14 +362,14 @@ def Cs_LF_H_Imaging(t, ct: ConnectionTable, image_num):
     ct.Cs_LFImg_AO_Sw__b1c10.enable(t+0.030)
 
     # V OP beam
-    ct.Cs_OP_AO_Sw__b1c08.disable(t-0.015)
-    ct.Cs_VOP_Shutter__b1c16.enable(t-0.014)
-    ct.Cs_OP_AO_AM__b3c25.constant(t-0.001, 3)
-    ct.Cs_OP_AO_Sw__b1c08.enable(t-0.001)
+    ct.Cs_OP_AO_Sw__b1c08.disable(t-0.020)
+    ct.Cs_VOP_Shutter__b1c16.enable(t-0.020)
+    ct.Cs_OP_AO_AM__b3c25.constant(t-0.002, 5)
+    ct.Cs_OP_AO_Sw__b1c08.enable(t-0.002)
     ct.Cs_OP_AO_Sw__b1c08.disable(t+Img_Pulse_Length_CsLFHImg)
     ct.Cs_VOP_Shutter__b1c16.disable(t-0.001)
     ct.Cs_OP_AO_Sw__b1c08.enable(t+0.010)
-
+    
 
     # turn back on the HF IMG shutter for imaging system testing
     ct.Cs_HFImg_Shutter__b1c06.enable(t+0.100)

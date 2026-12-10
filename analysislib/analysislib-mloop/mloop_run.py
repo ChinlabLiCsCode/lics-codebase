@@ -2,7 +2,7 @@
 
 Combines mloop_multishot.py and plot_mloop_results.py so the config path only
 has to be set in one place.  On every shot this routine first hands the cost
-to M-LOOP (or starts the optimisation on the first shot), then redraws the
+to M-LOOP (or starts the optimisation on the first shot), then updates the
 cost-vs-parameter panels for the current session.
 
 Use it directly by editing CONFIG_PATH below, or load one of the per-config
@@ -30,6 +30,9 @@ CONFIG_PATH = os.path.join(os.path.dirname(__file__), 'mloop_configs',
 # plot_mloop_results.py.
 TOLERANCE = 0.2
 MIN_HIGHLIGHTED = 3
+
+# lyse figure identifier for the cost-vs-parameter panels.
+FIGURE_ID = 'mloop'
 
 
 def optimise(config_path, config):
@@ -73,6 +76,13 @@ def optimise(config_path, config):
                 if mloop_multishot.verify_globals(config):
                     logger.debug('Putting cost in queue.')
                     lyse.routine_storage.queue.put(cost_dict)
+                    if not hasattr(lyse.routine_storage, 'mloop_shots'):
+                        # Optimisation started before this code was loaded.
+                        lyse.routine_storage.mloop_shots = []
+                    # lyse.path is None in a multishot routine; like cost_analysis
+                    # and verify_globals, take the shot to be the newest one.
+                    shot = lyse.data(n_sequences=1)['filepath'].iloc[-1]
+                    lyse.routine_storage.mloop_shots.append(shot)
                 else:
                     logger.debug('NOT putting cost in queue because verify_globals failed.')
             else:
@@ -88,6 +98,9 @@ def optimise(config_path, config):
         import mloop_interface
 
         lyse.routine_storage.mloop_config_path = config_path
+        # Shots whose cost was handed to this optimisation; only these are
+        # plotted, so shots already queued in lyse before it started are not.
+        lyse.routine_storage.mloop_shots = []
         logger.debug('Starting interface thread...')
         lyse.routine_storage.optimisation = threading.Thread(
             target=mloop_interface.main
@@ -122,22 +135,85 @@ def near_best(params, best_vals, ranges, exclude, n_shots):
     return mask, tolerance
 
 
+def keep_figure_between_shots():
+    """Stop lyse clearing the M-LOOP figure before every shot.
+
+    Rebuilding all the panels from scratch is most of the plotting time, so a
+    Plot subclass whose clear() does nothing lets plot_results update the
+    existing artists instead.  The class is cached in routine_storage because
+    lyse recreates the window whenever the registered class changes identity.
+    """
+    worker = lyse.utils.worker
+    if not worker.spinning_top:
+        return
+    cls = getattr(lyse.routine_storage, 'mloop_plot_class', None)
+    if cls is None:
+        class PersistentPlot(worker.Plot):
+            def clear(self):
+                pass
+        cls = lyse.routine_storage.mloop_plot_class = PersistentPlot
+    lyse.register_plot_class(FIGURE_ID, cls)
+
+
+def build_figure(fig, param_names, ylabel):
+    """Create the empty panels; plot_results fills them in on every shot."""
+    old = getattr(lyse.routine_storage, 'mloop_plot', None)
+    if old is not None and old['fig'] is fig:
+        fig.canvas.mpl_disconnect(old['resize_cid'])
+    fig.clear()
+
+    n = len(param_names)
+    ncols = math.ceil(math.sqrt(n))
+    nrows = math.ceil(n / ncols)
+    fig.set_size_inches(5 * ncols, 4 * nrows)
+    axes = fig.subplots(nrows, ncols, squeeze=False).flatten()
+
+    panels = []
+    for i, name in enumerate(param_names):
+        ax = axes[i]
+        far = ax.scatter([], [], color='lightgray', s=20, zorder=1)
+        near = ax.scatter([], [], color=f'C{i % 10}', s=50, zorder=2)
+        best = ax.axvline(0, color='red', linestyle='--', linewidth=1)
+        ax.set_xlabel(name)
+        ax.set_ylabel(ylabel)
+        title = ax.set_title('', fontsize='small')
+        panels.append(dict(ax=ax, far=far, near=near, best=best, title=title))
+
+    for ax in axes[n:]:
+        ax.set_visible(False)
+
+    # The lyse window restores its saved geometry after the figure is created,
+    # and the user may resize it, so lay the panels out again at the new size.
+    resize_cid = fig.canvas.mpl_connect('resize_event',
+                                        lambda event: fig.tight_layout())
+    return dict(fig=fig, key=(tuple(param_names), ylabel), panels=panels,
+                resize_cid=resize_cid)
+
+
+def tick_values(panels):
+    return [(tuple(p['ax'].get_xticks()), tuple(p['ax'].get_yticks())) for p in panels]
+
+
 def plot_results(config):
     """Cost against each optimisation parameter, as in plot_mloop_results.py."""
+    # Claim the figure before anything can raise, so lyse keeps it under
+    # FIGURE_ID rather than reassigning it as its default figure 1.
+    keep_figure_between_shots()
+    fig = plt.figure(FIGURE_ID)
+
     df = lyse.data()
     param_names = list(config['mloop_params'].keys())
     y_col = config['cost_key']
     ylabel = y_col[-1] if isinstance(y_col, tuple) else y_col
     maximize = config.get('maximize', True)
 
-    # Most recent M-LOOP session only, if the sessions are being tracked.
-    try:
-        gb = df.groupby(('mloop_session', ''))
-        mloop_session = list(gb.groups.keys())[-1]
-        subdf = gb.get_group(mloop_session)
-    except Exception:
-        subdf = df
-        mloop_session = None
+    # Only the shots the current optimisation has used (see optimise()).
+    shots = getattr(lyse.routine_storage, 'mloop_shots', [])
+    subdf = df[df['filepath'].isin(shots)]
+    if subdf.empty:
+        print('No M-LOOP shots to plot yet.')
+        fig.clear()  # don't leave a previous optimisation's results up
+        return
 
     # Lexsort the column MultiIndex, otherwise every lookup raises a PerformanceWarning.
     subdf = subdf.sort_index(axis=1)
@@ -154,7 +230,6 @@ def plot_results(config):
 
     y = subdf[y_col].astype(float)
     params = {name: get_col(name) for name in param_names}
-    n = len(param_names)
 
     best_idx = y.idxmax() if maximize else y.idxmin()
     best_vals = {name: float(params[name][best_idx]) for name in param_names}
@@ -162,34 +237,33 @@ def plot_results(config):
     ranges = {name: config['mloop_params'][name].max - config['mloop_params'][name].min
               for name in param_names}
 
-    ncols = math.ceil(math.sqrt(n))
-    nrows = math.ceil(n / ncols)
-    # lyse reuses figure 1 across shots and ignores figsize kwargs, so resize it
-    # explicitly instead of passing figsize to plt.subplots.
-    fig = plt.figure()
-    fig.set_size_inches(5 * ncols, 4 * nrows)
-    axes = fig.subplots(nrows, ncols, squeeze=False)
-    axes_flat = axes.flatten()
+    state = getattr(lyse.routine_storage, 'mloop_plot', None)
+    rebuilt = (state is None or state['fig'] is not fig or not fig.axes
+               or state['key'] != (tuple(param_names), ylabel))
+    if rebuilt:
+        state = lyse.routine_storage.mloop_plot = build_figure(fig, param_names, ylabel)
 
-    for i, name in enumerate(param_names):
-        ax = axes_flat[i]
-        x_i = params[name]
-        mask, tolerance = near_best(params, best_vals, ranges, name, len(subdf))
+    ticks_before = tick_values(state['panels'])
+    y_vals = y.to_numpy()
+    for name, panel in zip(param_names, state['panels']):
+        x = params[name].to_numpy()
+        mask, _ = near_best(params, best_vals, ranges, name, len(subdf))
 
-        ax.scatter(x_i[~mask], y[~mask], color='lightgray', s=20, zorder=1,
-                   label='all shots')
-        ax.scatter(x_i[mask], y[mask], color=f'C{i % 10}', s=50, zorder=2,
-                   label=f'others within {tolerance:.0%} of best')
-        ax.axvline(best_vals[name], color='red', linestyle='--', linewidth=1,
-                   label=f'best={best_vals[name]:.3g}')
-        ax.set_xlabel(name)
-        ax.set_ylabel(ylabel)
-        ax.legend(fontsize=7)
+        panel['far'].set_offsets(np.column_stack([x[~mask], y_vals[~mask]]))
+        panel['near'].set_offsets(np.column_stack([x[mask], y_vals[mask]]))
+        panel['best'].set_xdata([best_vals[name]] * 2)
+        panel['title'].set_text(f'best {name} = {best_vals[name]:.3g}')
 
-    for j in range(n, len(axes_flat)):
-        axes_flat[j].set_visible(False)
+        ax = panel['ax']
+        xy = np.column_stack([x, y_vals])
+        ax.ignore_existing_data_limits = True
+        ax.update_datalim(xy[np.isfinite(xy).all(axis=1)])
+        ax.autoscale_view()
 
-    plt.tight_layout()
+    # The layout only depends on the tick labels, so skip the (comparatively
+    # slow) re-layout unless the new limits changed which ticks are shown.
+    if rebuilt or tick_values(state['panels']) != ticks_before:
+        fig.tight_layout()
     plt.show()
 
 

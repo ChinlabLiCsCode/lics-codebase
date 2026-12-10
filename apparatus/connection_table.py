@@ -36,74 +36,48 @@ class ConnectionTable:
         self.FINE = 5e4
         self.COARSE = 1e3
 
-        if background_species=="Cs":
-            Bitter_AH_Upper_FF_background = 0
-            Bitter_HH_Upper_FF_background = 0
-            Bitter_IServo_FB_Sw_background = 0
-            Bitter_Lower_FF_background = 0
-            Bitter_Upper_AH_Sw_background = 5
-            Bitter_Upper_HH_Sw_background = 0
 
-            Bitter_V_AH_background = Bitter_V_AH_CsMOT
-            Bitter_V_HH_background = Bitter_V_HH_CsMOT
-            Bitter_Lower_CV_background = Bitter_Lower_CV_CsMOT
-            Bitter_Upper_CV_background = Bitter_Upper_CV_CsMOT
-            Bitter_Lower_CC_background = Bitter_Lower_CC_CsMOT
-            Bitter_Upper_CC_background = Bitter_Upper_CC_CsMOT
+        # background values (nonspecific)
+        Bitter_AH_Upper_FF_background = 0
+        Bitter_HH_Upper_FF_background = 0
+        Bitter_IServo_FB_Sw_background = 0
+        Bitter_Lower_FF_background = 0
+        Bitter_Upper_AH_Sw_background = 5
+        Bitter_Upper_HH_Sw_background = 0
 
-            Bias_X_AH_background = Bias_X_AH_CsMOT
-            Bias_X_HH_background = Bias_X_HH_CsMOT
-            Bias_Y_AH_background = Bias_Y_AH_CsMOT
-            Bias_Y_HH_background = Bias_Y_HH_CsMOT
-            Bias_Z_AH_background = Bias_Z_AH_CsMOT
-            Bias_Z_HH_background = Bias_Z_HH_CsMOT
+        Bitter_Lower_CV_background = 1.4 
+        Bitter_Upper_CV_background = 1.8
+        Bitter_Lower_CC_background = 1
+        Bitter_Upper_CC_background = 1
 
-            Zeeman_C1_background = Zeeman_C1_CsMOT
-            Zeeman_C2_background = Zeeman_C2_CsMOT
-            Zeeman_C3_background = Zeeman_C3_CsMOT
-            Zeeman_C4_background = Zeeman_C4_CsMOT
-            Zeeman_C5_background = Zeeman_C5_CsMOT
+        Cs_3DMOT_AO_AM_background = 2.3
+        Cs_MOT_Freq_background = -7.31
+        Cs_Rep_Freq_background = 6.51
+        Cs_2DMOT_Shutter_background = True
+        Cs_2DMOT_X_minus_background = 0
+        Cs_2DMOT_X_plus_background = 0
+        Cs_2DMOT_Y_minus_background = 0
+        Cs_2DMOT_Y_plus_background = 0
+        Li_MOT_Freq_background = 5.345
+        Li_Rep_AO_FM_background = 0.4086
+        
 
-        else:
-            Bitter_AH_Upper_FF_background = 0
-            Bitter_HH_Upper_FF_background = 0
-            Bitter_IServo_FB_Sw_background = 0
-            Bitter_Lower_FF_background = 0
-            Bitter_Upper_AH_Sw_background = 5
-            Bitter_Upper_HH_Sw_background = 0
+        # background values (Cs MOT)
+        Bitter_V_AH_background = 0.18
+        Bitter_V_HH_background = 0
+        Bias_X_AH_background = 0
+        Bias_X_HH_background = 1.5
+        Bias_Y_AH_background = 0
+        Bias_Y_HH_background = -3
+        Bias_Z_AH_background = 0
+        Bias_Z_HH_background = -3
+        Zeeman_C1_background = 0
+        Zeeman_C2_background = 0.417
+        Zeeman_C3_background = 0.139
+        Zeeman_C4_background = 0.043
+        Zeeman_C5_background = 0.45
+        
 
-            Bitter_V_AH_background = Bitter_V_AH_LiMOT
-            Bitter_V_HH_background = Bitter_V_HH_LiMOT
-            Bitter_Lower_CV_background = Bitter_Lower_CV_LiMOT
-            Bitter_Upper_CV_background = Bitter_Upper_CV_LiMOT
-            Bitter_Lower_CC_background = Bitter_Lower_CC_LiMOT
-            Bitter_Upper_CC_background = Bitter_Upper_CC_LiMOT
-
-            Bias_X_AH_background = Bias_X_AH_LiMOT
-            Bias_X_HH_background = Bias_X_HH_LiMOT
-            Bias_Y_AH_background = Bias_Y_AH_LiMOT
-            Bias_Y_HH_background = Bias_Y_HH_LiMOT
-            Bias_Z_AH_background = Bias_Z_AH_LiMOT
-            Bias_Z_HH_background = Bias_Z_HH_LiMOT
-
-            Zeeman_C1_background = Zeeman_C1_LiMOT
-            Zeeman_C2_background = Zeeman_C2_LiMOT
-            Zeeman_C3_background = Zeeman_C3_LiMOT
-            Zeeman_C4_background = Zeeman_C4_LiMOT
-            Zeeman_C5_background = Zeeman_C5_LiMOT
-
-
-        # TODO: actually use these, clean up this block
-        Cs_3DMOT_AO_AM_background = Cs_3DMOT_AO_AM_CsMOT
-        Cs_MOT_Freq_background = Cs_MOT_Freq_CsMOT
-        Cs_Rep_Freq_background = Cs_Rep_Freq_CsMOT
-        Cs_2DMOT_Shutter_background = Enable_2DMOT
-        Cs_2DMOT_X_minus_background = Cs_2DMOT_X_minus_CsMOT
-        Cs_2DMOT_X_plus_background = Cs_2DMOT_X_plus_CsMOT
-        Cs_2DMOT_Y_minus_background = Cs_2DMOT_Y_minus_CsMOT
-        Cs_2DMOT_Y_plus_background = Cs_2DMOT_Y_plus_CsMOT
-        Li_MOT_Freq_background = Li_MOT_Freq_LiMOT
-        Li_Rep_AO_FM_background = Li_Rep_AO_FM_LiMOT
 
 
 
