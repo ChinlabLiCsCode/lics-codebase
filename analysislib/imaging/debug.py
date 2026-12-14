@@ -24,7 +24,8 @@ Everything is reachable through the ``debug=True`` flag of
 :func:`analysislib.imaging.portal.view_shot`, or directly::
 
     from analysislib.imaging import debug, presets, process
-    result = process.process_shot(path, presets.CS_H_MOT.replace(defringe='self'))
+    result = process.process_shot(
+        path, presets.CS_H_MOT.calibrated(at='2026-08-21').replace(defringe='self'))
     debug.plot_basis(result.defringe_set, presets.CS_H_MOT)
 """
 

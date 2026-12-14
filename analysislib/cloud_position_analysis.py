@@ -6,12 +6,10 @@ import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
 from collections import namedtuple
 
+from lics_labscript_devices.calibration import get_calibration, shot_time
+
 #constants
-pixel_size = 6.5 #microns
-magnification = 1.2823  # calibrated 2026-08-11 from TOF gravity measurement (g=9.8027 m/s² in Chicago)
-conv = pixel_size/magnification # pixel to image size conversion (um/pix)
 lambda_852 = 852.34727582e-9 # cs d2 transition wavelength in nm
-span = np.linspace(0, 2048*conv, 2048) #array of pixels
 
 #fit options
 FIT_OFFSET = True           # fit a constant background term B in the Gaussian
@@ -24,6 +22,9 @@ shot_path = lyse.path
 run_name = os.path.basename(shot_path)
 
 with h5py.File(shot_path, 'r') as f:
+        # calibration in force when this shot ran (calibration/calibration_parameters.toml)
+        cal = get_calibration('pco_panda', at=shot_time(f))
+
         #first absorption image with no coil ramp
         dark_image_no_ramp = f['images/pco_panda/absorption1/dark'][:].astype(float)
         light_image_no_ramp = f['images/pco_panda/absorption1/light'][:].astype(float)
@@ -33,6 +34,11 @@ with h5py.File(shot_path, 'r') as f:
         dark_image_ramp = f['images/pco_panda/absorption2/dark'][:].astype(float)
         light_image_ramp = f['images/pco_panda/absorption2/light'][:].astype(float)
         atoms_image_ramp = f['images/pco_panda/absorption2/atoms'][:].astype(float)
+
+conv = cal.pixel_size_um / cal.magnification # pixel to image size conversion (um/pix)
+span = np.linspace(0, 2048*conv, 2048) #array of pixels
+for _name in ('pixel_size_um', 'magnification'):
+        run.save_result(f'cal_{_name}', cal[_name])
 
 ##############################################################absorption image analysis#################################################
 #calculate log image

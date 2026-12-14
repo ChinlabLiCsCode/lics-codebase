@@ -17,12 +17,28 @@ tuples with half-open (python slice) bounds.
   light frame is fitted only to pixels outside it) and, as in
   ``scan_fit1Dflex.m``, it sets the integration window and the centre bounds
   for the 1D fits.
+
+Calibration
+-----------
+The calibration fields (``sensor_pixel``, ``magnification``, ``I_sat``,
+``alpha``) are left empty by the presets.  They come from
+``calibration/calibration_parameters.toml`` for a stated time::
+
+    params = presets.CS_H_MOT.calibrated(at='2026-12-11')
+
+so re-analysing old raw data uses the values that applied when it was taken,
+and the call says which.  Anything that needs a calibration value raises if
+``calibrated()`` was not called.  Setting a field by hand (``.replace(
+magnification=1.5)``) after ``calibrated()`` overrides that one value.
 """
 
+import datetime
 from dataclasses import dataclass, replace
 from typing import Optional, Sequence, Tuple, Union
 
 import numpy as np
+
+from lics_labscript_devices.calibration import get_calibration
 
 Region = Tuple[int, int, int, int]
 
@@ -46,10 +62,13 @@ class ImagingParams:
     # ── physics ───────────────────────────────────────────────────────────
     atom: str = 'Cs'
     wavelength: float = 852.34727582e-9     # m, Cs D2
-    sensor_pixel: float = 6.5e-6            # m, physical pixel pitch
-    magnification: float = 1.2823           # calibrated 2026-08-11 (TOF gravity)
-    I_sat: float = np.inf                   # counts per pixel; inf → no sat. corr.
-    alpha: Tuple[float, float, float] = (1.0, 0.0, 0.0)   # OD correction terms
+
+    # ── calibration: filled in by .calibrated(at=...) ─────────────────────
+    sensor_pixel: Optional[float] = None    # m, physical pixel pitch
+    magnification: Optional[float] = None
+    I_sat: Optional[float] = None           # counts per pixel; inf → no sat. corr.
+    alpha: Optional[Tuple[float, float, float]] = None    # OD correction terms
+    calibration_at: Optional[datetime.datetime] = None    # the `at` used
 
     # ── defringing ────────────────────────────────────────────────────────
     # pca_number and n_reference are the two knobs worth scanning; see
@@ -65,10 +84,46 @@ class ImagingParams:
     fit_type: Union[str, Sequence[str]] = 'gauss'   # 'gauss' | 'dbl' | 'tf'
     fit_offset: bool = False                # fit a constant baseline as well
 
+    # ── calibration ───────────────────────────────────────────────────────
+    def calibrated(self, at) -> 'ImagingParams':
+        """A copy with the calibration of ``self.camera`` in force at ``at``.
+
+        ``at`` is a date such as ``'2026-12-11'`` (the values in force for that
+        day's data), a datetime, or a shot's run time
+        (``lics_labscript_devices.calibration.shot_time``).
+        """
+        cal = get_calibration(self.camera, at=at)
+        return replace(self,
+                       sensor_pixel=cal.pixel_size_um * 1e-6,
+                       magnification=cal.magnification,
+                       I_sat=float(cal.I_sat_counts),
+                       alpha=tuple(float(a) for a in cal.alpha),
+                       calibration_at=cal.at)
+
+    def require_calibration(self, *fields):
+        """Raise unless ``fields`` (default: all calibration fields) are set."""
+        fields = fields or ('sensor_pixel', 'magnification', 'I_sat', 'alpha')
+        missing = [f for f in fields if getattr(self, f) is None]
+        if missing:
+            raise ValueError(
+                f'ImagingParams has no calibration ({", ".join(missing)} unset). '
+                f"Use params.calibrated(at='YYYY-MM-DD') with the date of the data, "
+                f'e.g. presets.CS_H_MOT.calibrated(at=...).')
+
+    def calibration_results(self) -> dict:
+        """{'cal_<name>': value} for saving alongside results."""
+        self.require_calibration()
+        a0, a1, a2 = self.alpha
+        return {'cal_pixel_size_um': self.sensor_pixel * 1e6,
+                'cal_magnification': self.magnification,
+                'cal_I_sat_counts': self.I_sat,
+                'cal_alpha0': a0, 'cal_alpha1': a1, 'cal_alpha2': a2}
+
     # ── derived quantities ────────────────────────────────────────────────
     @property
     def pixel(self) -> float:
         """Object-plane size of one pixel, in metres."""
+        self.require_calibration('sensor_pixel', 'magnification')
         return self.sensor_pixel / self.magnification
 
     @property
@@ -138,6 +193,9 @@ class ImagingParams:
 # ── presets ───────────────────────────────────────────────────────────────
 # The build_params.m analogue.  Add a preset when you settle on a new region
 # rather than editing values in a routine.
+
+# Presets carry no calibration: call .calibrated(at=...) on them (see the
+# module docstring).
 
 #: Full sensor, no crop.  Correct but memory-hungry: a defringe basis over the
 #: whole 2048 x 2048 frame costs ~270 MB for 16 reference frames.  Use it to

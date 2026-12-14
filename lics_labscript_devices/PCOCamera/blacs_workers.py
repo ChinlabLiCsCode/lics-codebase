@@ -9,6 +9,7 @@ from labscript_utils.properties import set_attributes
 
 from labscript_devices.IMAQdxCamera.blacs_workers import IMAQdxCameraWorker
 from lics_labscript_devices.PCOCamera.absorption_analysis import full_analysis
+from lics_labscript_devices.calibration import shot_time
 
 
 class PCO_Camera:
@@ -261,16 +262,18 @@ class PCOCameraWorker(IMAQdxCameraWorker):
             # 'results/live_image_analysis' in the shot's h5 file -- that log reflects
             # what the shot actually used, and shouldn't be retroactively changed by a
             # later species toggle done purely for redisplay.
-            dark, light, atoms = self._last_absorption_frames
-            analysis = full_analysis(dark, light, atoms, species=self.species, fit=self.fit_enabled)
+            dark, light, atoms, at = self._last_absorption_frames
+            analysis = full_analysis(dark, light, atoms, at=at, species=self.species,
+                                     fit=self.fit_enabled)
             self._send_absorption_analysis(dark, light, atoms, analysis)
 
     def set_fit_enabled(self, enabled):
         self.fit_enabled = bool(enabled)
         if self._last_absorption_frames is not None:
             # Instantly redisplay, same rationale as set_species() above.
-            dark, light, atoms = self._last_absorption_frames
-            analysis = full_analysis(dark, light, atoms, species=self.species, fit=self.fit_enabled)
+            dark, light, atoms, at = self._last_absorption_frames
+            analysis = full_analysis(dark, light, atoms, at=at, species=self.species,
+                                     fit=self.fit_enabled)
             self._send_absorption_analysis(dark, light, atoms, analysis)
 
     def set_save_roi(self, roi):
@@ -397,7 +400,12 @@ class PCOCameraWorker(IMAQdxCameraWorker):
             light = last_frame(frame_group['light']).astype(float)
             atoms = last_frame(frame_group['atoms']).astype(float)
 
-            analysis = full_analysis(dark, light, atoms, species=self.species, fit=self.fit_enabled)
+            # Calibration (magnification etc.) is the one in force when this shot ran,
+            # from calibration/calibration_parameters.toml; full_analysis adds the
+            # values it used to results as cal_<name>, so they are logged below.
+            at = shot_time(f)
+            analysis = full_analysis(dark, light, atoms, at=at, species=self.species,
+                                     fit=self.fit_enabled)
 
             # 'results/<name>' is exactly the HDF5 location lyse's own Run.save_result()
             # writes to (results/<analysis script's basename>/<result name>) -- writing
@@ -436,7 +444,7 @@ class PCOCameraWorker(IMAQdxCameraWorker):
                 {k: analysis['results'][k] for k in fit_result_keys},
             )
 
-        self._last_absorption_frames = (dark, light, atoms)
+        self._last_absorption_frames = (dark, light, atoms, at)
         self._send_absorption_analysis(dark, light, atoms, analysis)
 
     def _send_absorption_analysis(self, dark, light, atoms, analysis):
@@ -462,6 +470,7 @@ class PCOCameraWorker(IMAQdxCameraWorker):
             'span_x': analysis['span_x'].tolist(),
             'span_y': analysis['span_y'].tolist(),
             'N': float(analysis['N']),
+            'conv': float(analysis['conv']),  # um per pixel, from the shot's calibration
             'results': {k: float(v) for k, v in analysis['results'].items()},
         }
         self._send_named_frames_to_parent(frames, extra=profile)

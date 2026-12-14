@@ -1,31 +1,45 @@
 """Shared absorption-imaging physics for the pco_panda camera.
 
-This is the single source of truth for the calibration constants and the
-OD / density / cloud-size calculation used by both:
+This is the single source of truth for the OD / density / cloud-size
+calculation used by both:
 
     - analysislib/absorption_image_analysis.py  (post-shot lyse analysis,
       full plots + fit)
     - lics_labscript_devices/PCOCamera/blacs_workers.py  (live BLACS-tab
       display in 'absorption' display_mode, + 'live_image_analysis' logging)
 
-Changing a calibration constant, a fit option, or the calculation itself here
-changes both consumers together. Only plotting (matplotlib) is lyse-specific
-and stays in analysislib.
+Changing a fit option or the calculation itself here changes both consumers
+together. Only plotting (matplotlib) is lyse-specific and stays in analysislib.
+
+Calibrations (pixel size, magnification) are NOT constants here: they come from
+calibration/calibration_parameters.toml for a given time, so full_analysis()
+takes a required at= (the shot's own run time when analysing as it is taken;
+see lics_labscript_devices.calibration).  The lower-level abs_calc() and
+fit_extract() take the pixel conversion `conv` explicitly instead.
 """
 
 import numpy as np
 from scipy.optimize import curve_fit
+
+from lics_labscript_devices.calibration import get_calibration
 
 # Device name under which images are saved in the shot HDF5 file
 # (images/<DEVICE_NAME>/<exposure name>/<frametype>), i.e. the labscript
 # device name of the PCOCamera in apparatus/connection_table.py.
 DEVICE_NAME = 'pco_panda'
 
-# --- calibration constants ---
-PIXEL_SIZE_UM = 6.5  # microns, physical pixel pitch of the PCO Panda 4.2
-# MAGNIFICATION = 1.2823  # calibrated 2026-08-11 from TOF gravity measurement (g=9.8027 m/s^2 in Chicago)
-MAGNIFICATION = 1.4972  # calibrated 2026-09-28 from TOF gravity measurement
-CONV_UM_PER_PIX = PIXEL_SIZE_UM / MAGNIFICATION  # pixel-to-image-size conversion (um/pix)
+# Calibration values full_analysis() uses, saved with its results as cal_<name>.
+CALIBRATION_KEYS = ('pixel_size_um', 'magnification')
+
+
+def calibration(at):
+    """The pco_panda calibration in force at time `at`."""
+    return get_calibration(DEVICE_NAME, at=at)
+
+
+def conv_um_per_pix(cal):
+    """Object-plane pixel size in um, from a calibration."""
+    return cal.pixel_size_um / cal.magnification
 
 # Resonant D2 transition wavelengths, meters. Species affects only the resonant cross
 # section (and therefore density/atom-number results) -- the OD image itself doesn't
@@ -48,17 +62,17 @@ def resonant_cross_section_um2(species=DEFAULT_SPECIES):
 
 
 SENSOR_PIXELS = 2048
-SPAN_UM = np.linspace(0, SENSOR_PIXELS * CONV_UM_PER_PIX, SENSOR_PIXELS)  # array of pixel positions, in microns
 
 # --- fit options ---
 FIT_OFFSET = True           # fit a constant background term B in the Gaussian
 INCLUDE_OFFSET_IN_N = False  # include the B*span contribution in N_x and N_y
 
 
-def abs_calc(dark_image, light_image, atoms_image, species=DEFAULT_SPECIES):
+def abs_calc(dark_image, light_image, atoms_image, *, conv, species=DEFAULT_SPECIES):
     """Compute the OD (log) image, 2D atomic density rho (atoms/pixel^2), and
     total atom number N_int (from first principles / summed OD) from
-    dark/light/atoms frames. `species` ('Cs' or 'Li') selects the resonant cross
+    dark/light/atoms frames. `conv` is the object-plane pixel size in um (see
+    conv_um_per_pix). `species` ('Cs' or 'Li') selects the resonant cross
     section used to convert OD to density -- it does not affect log_image."""
     dark_image = np.asarray(dark_image, dtype=float)
     light_image = np.asarray(light_image, dtype=float)
@@ -78,7 +92,7 @@ def abs_calc(dark_image, light_image, atoms_image, species=DEFAULT_SPECIES):
 
     # 2D density and atom number from first principles
     sigma0 = resonant_cross_section_um2(species)
-    rho = log_image * (CONV_UM_PER_PIX) ** 2 / sigma0  # atoms/pixel^2
+    rho = log_image * conv ** 2 / sigma0  # atoms/pixel^2
     N_int = rho.sum()  # total atom number, summed OD
 
     return log_image, rho, N_int
@@ -143,7 +157,7 @@ def fit_fun(x, line_density, fit_offset=FIT_OFFSET):
     return popt, perr
 
 
-def fit_extract(x_int, y_int, span_x=None, span_y=None, conv=CONV_UM_PER_PIX,
+def fit_extract(x_int, y_int, span_x=None, span_y=None, *, conv,
                  fit_offset=FIT_OFFSET, include_offset_in_N=INCLUDE_OFFSET_IN_N):
     """Fit Gaussians to the x/y integrated density profiles and return the
     fitted distributions, atom numbers, centres, widths and offsets.
@@ -178,12 +192,17 @@ def fit_extract(x_int, y_int, span_x=None, span_y=None, conv=CONV_UM_PER_PIX,
     return x_dist, N_x, x0_x, sigma_x, B_x, y_dist, N_y, x0_y, sigma_y, B_y
 
 
-def full_analysis(dark_image, light_image, atoms_image, species=DEFAULT_SPECIES,
+def full_analysis(dark_image, light_image, atoms_image, *, at, species=DEFAULT_SPECIES,
                    fit=True, fit_offset=FIT_OFFSET, include_offset_in_N=INCLUDE_OFFSET_IN_N):
     """Run the full OD/density/(optionally fit) pipeline and return everything a
     consumer might want. `results` holds exactly the set of named results that
     absorption_image_analysis.py saves via run.save_result()/save_results(), also used
-    verbatim for BLACS's 'live_image_analysis' logging.
+    verbatim for BLACS's 'live_image_analysis' logging. It includes cal_<name> for
+    each calibration value used (CALIBRATION_KEYS), so the shot file records them.
+
+    `at` picks the calibration (see lics_labscript_devices.calibration.parse_time):
+    pass shot_time(h5_file) when analysing a shot as it is taken, or the date you
+    mean when re-analysing old data.
 
     Works for any image size, not just the full 2048x2048 sensor -- e.g. after Save ROI
     cropping -- since span_x/span_y are computed from the actual image shape.
@@ -194,18 +213,21 @@ def full_analysis(dark_image, light_image, atoms_image, species=DEFAULT_SPECIES,
     the display behind real time. log_image/rho/density/x_int/y_int/N_int (all direct,
     non-fit computations) are unaffected; every fit-derived quantity (x_dist, y_dist,
     N_x, N_y, x0_x, x0_y, sigma_x, sigma_y, B_x, B_y, N, rho_2d) is NaN instead."""
-    log_image, rho, N_int = abs_calc(dark_image, light_image, atoms_image, species=species)
-    density = rho / CONV_UM_PER_PIX ** 2  # atoms/um^2
+    cal = calibration(at)
+    conv = conv_um_per_pix(cal)
+    log_image, rho, N_int = abs_calc(dark_image, light_image, atoms_image,
+                                     conv=conv, species=species)
+    density = rho / conv ** 2  # atoms/um^2
 
     x_int = rho.sum(axis=0)
     y_int = rho.sum(axis=1)
     img_h, img_w = rho.shape
-    span_x = np.linspace(0, img_w * CONV_UM_PER_PIX, img_w)
-    span_y = np.linspace(0, img_h * CONV_UM_PER_PIX, img_h)
+    span_x = np.linspace(0, img_w * conv, img_w)
+    span_y = np.linspace(0, img_h * conv, img_h)
 
     if fit:
         x_dist, N_x, x0_x, sigma_x, B_x, y_dist, N_y, x0_y, sigma_y, B_y = fit_extract(
-            x_int, y_int, span_x=span_x, span_y=span_y,
+            x_int, y_int, span_x=span_x, span_y=span_y, conv=conv,
             fit_offset=fit_offset, include_offset_in_N=include_offset_in_N
         )
         # "True" atom number: geometric mean of the two independent 1D-fit atom numbers.
@@ -229,6 +251,7 @@ def full_analysis(dark_image, light_image, atoms_image, species=DEFAULT_SPECIES,
         "N_y": N_y,
         "N": N,
         "rho_2d (atoms/um^2)": rho_2d,
+        **cal.as_results(*CALIBRATION_KEYS),
     }
 
     return {
@@ -242,5 +265,7 @@ def full_analysis(dark_image, light_image, atoms_image, species=DEFAULT_SPECIES,
         'span_x': span_x,
         'span_y': span_y,
         'N': N,
+        'conv': conv,
+        'calibration': cal,
         'results': results,
     }

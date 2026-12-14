@@ -24,15 +24,15 @@ From a notebook, the short way::
 
     import analysislib.helperfuncs as hf
 
-    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12)
-    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12,
+    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21')
+    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21',
                         n_reference=8, pca_number=6, debug=True)
 
 and the long way, when you want to hold the pieces yourself::
 
     from analysislib.imaging import presets, process, fitting, plotting
 
-    params = presets.CS_H_MOT
+    params = presets.CS_H_MOT.calibrated(at='2026-08-21')
     result = process.process_shot(shot_path, params)
     fit = fitting.fit_image(result.nd, params, od=result.od)
     plotting.plot_shot(result, fit, params, title=shot_path)

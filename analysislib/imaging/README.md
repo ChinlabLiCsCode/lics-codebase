@@ -36,17 +36,22 @@ day, sequence, run number — plus a shot index within the run:
 ```python
 import analysislib.helperfuncs as hf
 
-view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12)
+view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21')
 view.fit.n_count, view.results()
 
-df = hf.view_scan(2026, 8, 21, 'cs_molasses_healthcheck', 57)   # the whole run
+df = hf.view_scan(2026, 8, 21, 'cs_molasses_healthcheck', 57, at='2026-08-21')   # the whole run
 ```
+
+`at` is required: it names the calibration (magnification, pixel size, OD
+corrections) from `calibration/calibration_parameters.toml`, normally the date
+the data was taken, so the notebook gives the same numbers when rerun after a
+recalibration.  `view.results()` includes the values used, as `cal_*`.
 
 `shot` takes a negative index (`-1` for the last) or a filename fragment
 (`'rep00007'`).  Any `ImagingParams` field can be overridden inline:
 
 ```python
-view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12,
+view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21',
                     preset='CS_H_IS', n_reference=12, pca_number=3,
                     mask=(100, 700, 50, 1650), fit_type='dbl')
 ```
@@ -80,7 +85,7 @@ pretend the later shots have not happened yet.
 ## Tuning the defringing: `debug=True`
 
 ```python
-view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12,
+view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21',
                     n_reference=20, pca_number=20, debug=True)
 ```
 
@@ -256,7 +261,7 @@ with the same imaging light and no atoms (or atoms well inside the mask).
 ```python
 from analysislib.imaging import presets, process, fitting, plotting
 
-params = presets.CS_H_MOT.replace(defringe='scale')
+params = presets.CS_H_MOT.calibrated(at='2026-08-21').replace(defringe='scale')
 result = process.process_shot(shot_path, params)
 fit = fitting.fit_image(result.nd, params, od=result.od)
 plotting.plot_shot(result, fit, params, title=shot_path)

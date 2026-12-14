@@ -141,9 +141,10 @@ def od_calc(A, Aprime, params):
 
     Port of the OD half of ``nd_calc.m``: the saturation-corrected expression
     from Reinaudi et al., extended with the empirical quadratic term.  With the
-    defaults (``I_sat = inf``, ``alpha = (1, 0, 0)``) it reduces to the
+    uncorrected calibration (``I_sat = inf``, ``alpha = (1, 0, 0)``) it reduces to the
     familiar ``-log(A/Aprime)``.
     """
+    params.require_calibration('I_sat', 'alpha')
     A = np.asarray(A, dtype=float)
     Aprime = np.asarray(Aprime, dtype=float)
 
@@ -245,7 +246,10 @@ def process_shot(shot_path, params, cache=None, defringe_set=None):
     ``params.defringe = 'auto'`` build one from recent shots.  The shot's own
     light frame is added to ``cache`` before the basis is built, so it always
     contributes to its own reference.
+
+    ``params`` must be calibrated: ``params.calibrated(at=...)``.
     """
+    params.require_calibration()      # fail before loading anything
     images = load_shot_images(shot_path, params)
     A, L = images.A, images.L
 

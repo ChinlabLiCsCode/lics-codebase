@@ -4,15 +4,18 @@ import h5py
 import numpy as np
 import matplotlib.pyplot as plt
 
-# Shared physics (calibration constants, fit options, OD/density/fit calculation) lives
+# Shared physics (fit options, OD/density/fit calculation) lives
 # in the device package so that BLACS's live 'absorption' display_mode and
 # 'live_image_analysis' logging always agree with this post-shot analysis. See
 # lics_labscript_devices/PCOCamera/absorption_analysis.py.
 from lics_labscript_devices.PCOCamera.absorption_analysis import (
     DEVICE_NAME,
-    CONV_UM_PER_PIX as conv,
+    CALIBRATION_KEYS,
     full_analysis,
 )
+# Calibrations (magnification, pixel size) come from
+# calibration/calibration_parameters.toml, as in force when the shot ran.
+from lics_labscript_devices.calibration import shot_time
 
 #get run data
 run = lyse.Run(lyse.path)
@@ -21,6 +24,7 @@ shot_path = lyse.path
 run_name = os.path.basename(shot_path)
 
 with h5py.File(shot_path, 'r') as f:
+    at = shot_time(f)
     acq = 'absorption1' if f'images/{DEVICE_NAME}/absorption1' in f else 'absorption'
     dark_image  = f[f'images/{DEVICE_NAME}/{acq}/dark'][:].astype(float)
     light_image = f[f'images/{DEVICE_NAME}/{acq}/light'][:].astype(float)
@@ -29,7 +33,8 @@ with h5py.File(shot_path, 'r') as f:
 ##############################################################absorption image analysis#################################################
 # OD, density, cloud-size fit, and derived atom numbers all come from the shared
 # abs_calc/fit_extract in lics_labscript_devices.PCOCamera.absorption_analysis.
-analysis = full_analysis(dark_image, light_image, atoms_image)
+analysis = full_analysis(dark_image, light_image, atoms_image, at=at)
+conv      = analysis['conv']  # um per pixel, from the shot's calibration
 
 log_image = analysis['log_image']
 rho       = analysis['rho']
@@ -176,3 +181,6 @@ run.save_results("rho_2d (atoms/um^2)", rho_2d)
 run.save_results("light_mean_counts", np.mean(light_image))
 run.save_results("dark_mean_counts", np.mean(dark_image))
 run.save_results("atoms_mean_counts", np.mean(atoms_image))
+# the calibration values this analysis used, as cal_<name>
+for name in CALIBRATION_KEYS:
+    run.save_result(f"cal_{name}", analysis['results'][f"cal_{name}"])

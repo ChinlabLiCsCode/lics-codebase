@@ -5,13 +5,13 @@ against ``lyse.path`` at import time, so it cannot be called.  This module is
 the callable half of it, addressed exactly the way
 ``helperfuncs.live_plot_scan`` addresses a scan::
 
-    view_shot(year, month, day, sequence, number, shot=0, ...)
+    view_shot(year, month, day, sequence, number, shot=0, at=..., ...)
 
 so a daily notebook can go straight from "shot 12 of run 57 looked odd" to the
 picture, without touching lyse.
 
     import analysislib.helperfuncs as hf
-    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12)
+    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21')
     print(view.fit.n_count)
 
 Add ``debug=True`` for the defringing diagnostics: the principal components
@@ -219,6 +219,7 @@ class ShotView:
             out['sep_x (um)'] = fit.x.separation
         if fit.y.separation is not None:
             out['sep_y (um)'] = fit.y.separation
+        out.update(self.params.calibration_results())
         return out
 
     def __repr__(self):
@@ -227,8 +228,9 @@ class ShotView:
                 f'{self.result.n_components} components>')
 
 
-def _build_params(preset, overrides):
-    """Resolve the preset (name, instance or None) and apply field overrides."""
+def _build_params(preset, at, overrides):
+    """Resolve the preset (name, instance or None), calibrate it at `at`, and
+    apply field overrides (which therefore win over the calibration)."""
     if preset is None:
         base = presets.DEFAULT
     elif isinstance(preset, str):
@@ -240,11 +242,12 @@ def _build_params(preset, overrides):
                 f'{[n for n in dir(presets) if n.isupper()]}') from None
     else:
         base = preset
+    base = base.calibrated(at)
     overrides = {k: v for k, v in overrides.items() if v is not None}
     return base.replace(**overrides) if overrides else base
 
 
-def view_shot(year, month, day, sequence, number, shot=0, *,
+def view_shot(year, month, day, sequence, number, shot=0, *, at,
               preset=None, n_reference=None, pca_number=None, defringe=None,
               reference='previous', include_self=True, plot=True, debug=False,
               storage=None, title=None, **overrides):
@@ -257,6 +260,11 @@ def view_shot(year, month, day, sequence, number, shot=0, *,
     shot : int or str
         Index into the folder's sorted h5 files (negative counts from the
         end), or a fragment of the filename such as ``'rep00007'``.
+    at : str, date or datetime
+        **Which calibration to use** (magnification, pixel size, OD
+        corrections), from ``calibration/calibration_parameters.toml``:
+        normally the date the data was taken, ``at='2026-08-21'``.  Required,
+        so a notebook re-run later gives the same numbers.
     preset : str or ImagingParams or None
         A preset from :mod:`.params` by name (``'CS_H_MOT'``, ``'CS_H_IS'``,
         ``'CS_H_FULL'``), or an :class:`~.params.ImagingParams`.  Defaults to
@@ -300,7 +308,7 @@ def view_shot(year, month, day, sequence, number, shot=0, *,
     -------
     :class:`ShotView`
     """
-    params = _build_params(preset, dict(overrides, n_reference=n_reference,
+    params = _build_params(preset, at, dict(overrides, n_reference=n_reference,
                                         pca_number=pca_number,
                                         defringe=defringe))
 
@@ -490,7 +498,7 @@ def _atoms_vs_components(view, k_values):
     return np.asarray(numbers, dtype=float)
 
 
-def view_scan(year, month, day, sequence, number, shots=None, *,
+def view_scan(year, month, day, sequence, number, shots=None, *, at,
               preset=None, n_reference=None, pca_number=None, defringe=None,
               reference='nearest', include_self=True, plot=False,
               storage=None, **overrides):
@@ -499,7 +507,8 @@ def view_scan(year, month, day, sequence, number, shots=None, *,
     Returns a :class:`pandas.DataFrame` of the same numbers
     ``df_image_analysis.py`` saves, indexed by shot filename — the offline
     equivalent of letting lyse chew through the run.  ``shots`` selects a
-    subset (indices or filename fragments); None does all of them.
+    subset (indices or filename fragments); None does all of them.  ``at``
+    picks the calibration, as in :func:`view_shot`.
 
     Note the different default: ``reference='nearest'``, because offline there
     is no reason to pretend the later shots have not happened yet.
@@ -514,7 +523,7 @@ def view_scan(year, month, day, sequence, number, shots=None, *,
 
     rows, names = [], []
     for i in indices:
-        view = view_shot(year, month, day, sequence, number, shot=i,
+        view = view_shot(year, month, day, sequence, number, shot=i, at=at,
                          preset=preset, n_reference=n_reference,
                          pca_number=pca_number, defringe=defringe,
                          reference=reference, include_self=include_self,

@@ -1,0 +1,72 @@
+# Calibration parameters: values that describe the apparatus and change
+# occasionally over the experiment's lifetime (imaging magnification, pixel
+# size, saturation and OD corrections, ...).
+#
+# Read by lics_labscript_devices/calibration.py:
+#
+#     from lics_labscript_devices.calibration import get_calibration
+#     cal = get_calibration('pco_panda', at='2026-12-11')
+#     cal.magnification
+#
+# ── Rules ─────────────────────────────────────────────────────────────────
+# * One section per device, e.g. [[pco_panda]].  Each [[device]] block is a
+#   dated change: it lists only the parameters that changed on that date.  The
+#   value of a parameter at time `at` comes from the latest block with
+#   valid_from <= at that sets it.
+# * ONLY EVER APPEND.  Never edit or delete an old block.  Old data is
+#   analysed with the values that applied when it was taken, so changing an old
+#   block silently changes old results.  If an old value turns out to be wrong,
+#   add a new block and explain it in `source`.
+# * valid_from is a date (2026-09-28: from the start of that day) or a local
+#   datetime (2026-09-28T14:30:00) if the change happened partway through a day.
+#   Use the moment the apparatus changed, or the date of the calibration
+#   measurement when that is all you know.
+# * `source` says where the number came from: the measurement, its sequence
+#   and run, the notebook.  Required.
+# * TOML spells infinity `inf`.
+#
+# Analysis that ran live (BLACS live_image_analysis, the lyse routines) also
+# saves the values it used into each shot's results as cal_<name>, so a shot
+# file records how it was analysed even if this file changes later.
+
+# ── pco_panda: horizontal PCO Panda 4.2, absorption imaging ───────────────
+#   pixel_size_um   physical sensor pixel pitch, um
+#   magnification   object-to-sensor magnification; object-plane pixel size is
+#                   pixel_size_um / magnification
+#   I_sat_counts    saturation intensity in counts per pixel per exposure, for
+#                   the saturation term of the OD (inf: no correction).
+#                   Used by analysislib/imaging only.
+#   alpha           OD correction terms (a0, a1, a2), see imaging/process.py
+#                   od_calc.  Used by analysislib/imaging only.
+
+[[pco_panda]]
+valid_from    = 2023-09-12
+pixel_size_um = 6.5
+magnification = 1.2
+I_sat_counts  = inf
+alpha         = [1.0, 0.0, 0.0]
+source        = """Nominal values from the start of this repository. \
+magnification 1.2 is the design value of the imaging optics, never measured. \
+No saturation or OD correction."""
+
+[[pco_panda]]
+valid_from    = 2026-08-11
+magnification = 1.2823
+source        = """TOF gravity fit, cs_mot_healthcheck 2026-08-11 run 18: \
+measured g = 10.475 m/s^2 against g = 9.8027 m/s^2 in Chicago, so \
+1.2 * 10.475 / 9.8027.  The live analysis switched over on 2026-08-12 17:23."""
+
+[[pco_panda]]
+valid_from    = 2026-09-28
+magnification = 1.4972
+source        = """TOF gravity fit, 2026-09-28 (commit e625a3a, \
+'calibration/status 20260928')."""
+
+[[pco_panda]]
+valid_from    = 2026-12-11
+magnification = 1.1180
+source        = """TOF gravity fit, cs_molasses_healthcheck 2026-12-11 run 1 \
+(33 shots, TOF_Time 5-35 ms): quadratic fit of live_image_analysis x0_y (um) \
+gave g = -7.320 m/s^2 with magnification 1.4972, so 1.4972 * 7.320 / 9.8027. \
+The fitted g came out negative (cloud position increases with TOF on this \
+axis); only its magnitude is used."""

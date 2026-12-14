@@ -740,8 +740,8 @@ def tof_gravity(fit_results, pos_key, tof_key='TOF_Time'):
 _G_TRUE = 9.8027  # m/s², local gravitational acceleration in Chicago
 
 
-def calibrate_from_gravity(fit_results, pos_key, magnification, pixel_size=6.5,
-                            g_true=_G_TRUE, tof_key='TOF_Time'):
+def calibrate_from_gravity(fit_results, pos_key, *, at, g_true=_G_TRUE,
+                           tof_key='TOF_Time', device='pco_panda'):
     """Calibrate imaging magnification using the known value of g.
 
     A wrong magnification scales all measured lengths by a constant factor k,
@@ -755,14 +755,17 @@ def calibrate_from_gravity(fit_results, pos_key, magnification, pixel_size=6.5,
     pos_key : str
         Fit key for the falling-atom position (must be a quadratic fit),
         e.g. 'x0_y (um)'.
-    magnification : float
-        Nominal magnification used in absorption_image_analysis.py.
-    pixel_size : float
-        Camera pixel size in μm (default 6.5 for PCO Panda).
+    at : str, date or datetime
+        When the TOF data was taken.  The magnification and pixel size the
+        data was analysed with are looked up for this time in
+        calibration/calibration_parameters.toml.  (The shots themselves record
+        them too, as the cal_magnification result.)
     g_true : float
-        True gravitational acceleration in m/s² (default: standard gravity).
+        True gravitational acceleration in m/s² (default: Chicago).
     tof_key : str
         Scan key name for TOF time (default 'TOF_Time').
+    device : str
+        Calibration section to read (default 'pco_panda').
 
     Returns
     -------
@@ -770,21 +773,35 @@ def calibrate_from_gravity(fit_results, pos_key, magnification, pixel_size=6.5,
         'magnification'  : calibrated magnification
         'conv'           : calibrated μm/pixel conversion factor
         'g_measured'     : raw measured g before calibration (m/s²)
+        'magnification_used' : the magnification the data was analysed with
         'length_scale'   : multiply any measured length by this to get true length
         'temp_scale'     : multiply any measured temperature by this to get true T
+        'toml'           : a [[device]] block to append to the calibration file,
+                           once you have checked the result (fill in `source`)
     """
+    from lics_labscript_devices.calibration import get_calibration, parse_time
+    cal = get_calibration(device, at=at)
     g_meas = abs(tof_gravity(fit_results, pos_key, tof_key))
-    # measured length = true length * (M_true / M_nom)
-    # g_meas = g_true * (M_true / M_nom)  →  M_true = M_nom * g_meas / g_true
-    mag_calibrated = magnification * g_meas / g_true
-    conv_calibrated = pixel_size / mag_calibrated       # μm/pixel
-    length_scale = g_true / g_meas                     # true = measured * length_scale
+    # measured length = true length * (M_true / M_used)
+    # g_meas = g_true * (M_true / M_used)  →  M_true = M_used * g_meas / g_true
+    mag_calibrated = cal.magnification * g_meas / g_true
+    conv_calibrated = cal.pixel_size_um / mag_calibrated   # μm/pixel
+    length_scale = g_true / g_meas                         # true = measured * length_scale
+    day = parse_time(at).date()
+    toml = (f'[[{device}]]\n'
+            f'valid_from    = {day.isoformat()}\n'
+            f'magnification = {mag_calibrated:.5g}\n'
+            f'source        = """TOF gravity fit <sequence, run>: measured '
+            f'g = {g_meas:.4g} m/s^2 with magnification {cal.magnification:.5g}, '
+            f'against g = {g_true} m/s^2."""\n')
     return {
         'magnification': mag_calibrated,
         'conv': conv_calibrated,
         'g_measured': g_meas,
+        'magnification_used': cal.magnification,
         'length_scale': length_scale,
         'temp_scale': length_scale**2,
+        'toml': toml,
     }
 
 
@@ -825,13 +842,15 @@ def _sequence_folder(year, month, day, sequence, number, storage=None):
 def view_shot(year, month, day, sequence, number, shot=0, **kwargs):
     """Load, defringe, fit and plot one shot.  See imaging.portal.view_shot.
 
-    Addressed like :func:`live_plot_scan`, plus a shot index within the run::
+    Addressed like :func:`live_plot_scan`, plus a shot index within the run,
+    and a required ``at=`` naming the calibration (magnification, pixel size,
+    OD corrections) to use -- normally the date the data was taken::
 
-        view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12)
+        view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21')
 
     The two defringe knobs, and the diagnostics that set them::
 
-        view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12,
+        view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21',
                             n_reference=8,    # how far back to look
                             pca_number=6,     # components kept
                             debug=True)       # plot the components and scans
@@ -844,7 +863,8 @@ def view_scan(year, month, day, sequence, number, shots=None, **kwargs):
     """Run the defringed analysis over a whole run, as a DataFrame.
 
     See ``imaging.portal.view_scan``.  The offline equivalent of letting lyse
-    chew through the folder with ``df_image_analysis.py``.
+    chew through the folder with ``df_image_analysis.py``.  Requires ``at=``,
+    as in :func:`view_shot`.
     """
     return _portal().view_scan(year, month, day, sequence, number,
                               shots=shots, **kwargs)

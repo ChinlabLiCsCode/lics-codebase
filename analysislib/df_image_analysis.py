@@ -16,8 +16,8 @@ addresses a shot the way ``helperfuncs.live_plot_scan`` addresses a scan::
 
     import analysislib.helperfuncs as hf
 
-    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12)
-    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12,
+    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21')
+    view = hf.view_shot(2026, 8, 21, 'cs_molasses_healthcheck', 57, shot=12, at='2026-08-21',
                         n_reference=12, pca_number=3, debug=True)
 
 ``debug=True`` plots the principal components, the eigenvalue spectrum against
@@ -38,11 +38,15 @@ try:
 except ImportError:                                   # pragma: no cover
     from analysislib.imaging import presets, process, fitting, plotting
     from analysislib.imaging.defringe import LightFrameCache
+from lics_labscript_devices.calibration import shot_time
 
 
 # ── configuration ─────────────────────────────────────────────────────────
 # Presets (view, mask, optics) live in analysislib/imaging/params.py.  Add one
 # there when you settle on a new region; override here for a one-off.
+# Calibrations (magnification, pixel size, OD corrections) are not set here:
+# each shot is analysed with those in force when it ran, from
+# calibration/calibration_parameters.toml.
 PARAMS = presets.CS_H_MOT.replace(
     # 'auto' builds the defringe basis from the last n_reference shots this
     # routine has seen, plus the current one.  Alternatives:
@@ -90,15 +94,16 @@ if PARAMS.defringe == 'auto':
                                 signature=PARAMS.signature())
         lyse.routine_storage.light_cache = cache
 
-result = process.process_shot(shot_path, PARAMS, cache=cache)
-fit = fitting.fit_image(result.nd, PARAMS, od=result.od)
+params = PARAMS.calibrated(at=shot_time(shot_path))
+result = process.process_shot(shot_path, params, cache=cache)
+fit = fitting.fit_image(result.nd, params, od=result.od)
 
 print(f'{run_name}: N={fit.n_count:.3e} atoms, '
       f'sigma_x={fit.x.width:.0f} um, sigma_y={fit.y.width:.0f} um, '
       f'OD_peak={fit.od_peak:.2f}, defringe={result.defringe_mode} '
       f'({result.n_components} components)')
 
-plotting.plot_shot(result, fit, PARAMS, title=run_name)
+plotting.plot_shot(result, fit, params, title=run_name)
 
 
 # ── results ───────────────────────────────────────────────────────────────
@@ -119,3 +124,6 @@ if fit.x.separation is not None:
     run.save_result('sep_x (um)', fit.x.separation)
 if fit.y.separation is not None:
     run.save_result('sep_y (um)', fit.y.separation)
+# the calibration values this analysis used, as cal_<name>
+for name, value in params.calibration_results().items():
+    run.save_result(name, value)

@@ -11,7 +11,6 @@ from qtutils.qt import QtCore, QtWidgets
 
 from blacs.tab_base_classes import define_state, MODE_MANUAL
 from labscript_devices.IMAQdxCamera.blacs_tabs import IMAQdxCameraTab, ImageReceiver, exp_av
-from lics_labscript_devices.PCOCamera.absorption_analysis import CONV_UM_PER_PIX
 
 # Colorbar limits are stored per group rather than per frame -- Light and Atoms share
 # units (raw camera counts) and are typically compared at the same scale.
@@ -222,14 +221,15 @@ class _AbsorptionDisplay:
         finally:
             self.suppress_level_signal = False
 
-    def show_density(self, image, x_int, y_int, x_dist, y_dist, N, results,
+    def show_density(self, image, x_int, y_int, x_dist, y_dist, N, results, conv,
                       span_x=None, span_y=None, vmin=None, vmax=None):
         self._placeholder.hide()
         self.image_view.hide()
         self.container.show()
         self.results_table.show()
 
-        conv = CONV_UM_PER_PIX
+        # conv (um per pixel) comes from the worker, which takes it from the shot's
+        # calibration -- see lics_labscript_devices/calibration.py.
         h, w = image.shape
         # span_x/span_y come from the worker's full_analysis() call and are sized to
         # match the actual (possibly Save-ROI-cropped) image, not necessarily the full
@@ -358,6 +358,7 @@ class _PCOImageReceiver(ImageReceiver):
                 'span_y': md.get('span_y'),
                 'N': md.get('N'),
                 'results': md.get('results'),
+                'conv': md.get('conv'),
             }
             name = self.selected_frame if self.selected_frame in self.frames_by_name else frame_names[0]
             self.selected_frame = name
