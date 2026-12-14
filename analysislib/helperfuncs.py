@@ -22,6 +22,23 @@ import h5py
 ROUTINE_PRIORITY = ('live_image_analysis', 'absorption_image_analysis')
 
 
+def _key_parts(col):
+    """A column key with lyse's trailing '' padding removed.
+
+    lyse pads every column key to the deepest nesting level in the file, so once
+    image attributes like ('pco_panda', 'absorption1', 'atoms', 'CLASS') are
+    present, the global TOF_Time becomes ('TOF_Time', '', '', '') and the result
+    N becomes ('live_image_analysis', 'N', '', '').  Both are compared here as
+    ('TOF_Time',) and ('live_image_analysis', 'N').
+    """
+    if not isinstance(col, tuple):
+        return (col,)
+    parts = list(col)
+    while len(parts) > 1 and parts[-1] == '':
+        parts.pop()
+    return tuple(parts)
+
+
 def resolve_column_key(df, key, routines=ROUTINE_PRIORITY):
     """Return the actual DataFrame column key that `key` refers to.
 
@@ -35,7 +52,7 @@ def resolve_column_key(df, key, routines=ROUTINE_PRIORITY):
     if isinstance(key, str):
         if (key, '') in df.columns:
             return (key, '')
-        matches = [c for c in df.columns if (isinstance(c, tuple) and c[-1] == key) or c == key]
+        matches = [c for c in df.columns if _key_parts(c)[-1] == key]
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
@@ -57,9 +74,7 @@ def get_column(df, key):
 
 
 def col_label(key):
-    if isinstance(key, tuple):
-        return key[0] if key[-1] == '' else key[-1]
-    return key
+    return _key_parts(key)[-1]
 
 
 def _column_with_errors(df, rkey):
@@ -71,7 +86,8 @@ def _column_with_errors(df, rkey):
     # resolve first so the uncertainty is read from the same routine as the value
     rkey = resolve_column_key(df, rkey)
     y = df[rkey].astype(float)
-    u_key = (rkey[0], 'u_' + rkey[-1]) if isinstance(rkey, tuple) else 'u_' + rkey
+    parts = _key_parts(rkey)
+    u_key = parts[:-1] + ('u_' + parts[-1],) if len(parts) > 1 else 'u_' + parts[0]
     try:
         return y, get_column(df, u_key).astype(float)
     except (KeyError, TypeError):
@@ -104,7 +120,7 @@ def find_scanned_globals(df):
     meta = {'filepath', 'sequence_index', 'run number', 'run repeat', 'sequence', 'run'}
     scanned = []
     for col in df.columns:
-        if not (isinstance(col, tuple) and col[-1] == ''):
+        if not (isinstance(col, tuple) and len(_key_parts(col)) == 1):
             continue
         if col[0] in meta:
             continue
@@ -144,25 +160,94 @@ def _square_data(x, y, yerr=None):
     return x2, y2, 2 * np.abs(y) * np.asarray(yerr, dtype=float)
 
 
-def _resolve_fits(fits, pairs):
-    """Return a list of fit-type strings (or None) aligned to pairs."""
-    if fits is None:
-        return [None] * len(pairs)
-    if isinstance(fits, str):
-        return [fits] * len(pairs)
-    if isinstance(fits, (list, tuple)):
-        return list(fits)
-    if isinstance(fits, dict):
-        result = []
-        for i, (rkey, skey) in enumerate(pairs):
-            val = fits.get((rkey, skey))           # exact: (full_rkey, skey)
-            if val is None:
-                val = fits.get((col_label(rkey), skey))  # short: ('N_int', skey)
-            if val is None:
-                val = fits.get(i)                  # by subplot index
-            result.append(val)
-        return result
-    raise TypeError(f'fits must be a string, list, or dict; got {type(fits)}')
+_RESULT_KEYS_FORMAT = """\
+result_keys entries are (result_key, fit) pairs, e.g.
+    (('live_image_analysis', 'sigma_x (um)'), None)                      # no fit
+    (('live_image_analysis', 'sigma_x (um)'), 'ballistic')               # fit vs every scan key
+    (('live_image_analysis', 'sigma_x (um)'), ('TOF_Time', 'ballistic')) # fit vs TOF_Time only
+    (('live_image_analysis', 'sigma_x (um)'), {'TOF_Time': 'ballistic',
+                                               'Cs_MOT_Load_Time': 'linear'})
+A bare string result key such as 'N' means no fit."""
+
+
+def _check_fit_type(fit_type, entry):
+    if fit_type is not None and fit_type not in _FIT_TYPES:
+        raise ValueError(f'Unknown fit type {fit_type!r} in result_keys entry {entry!r}. '
+                         f'Choose from: {_FIT_TYPES}')
+    return fit_type
+
+
+def _parse_result_keys(result_keys):
+    """Normalise result_keys into a list of (rkey, fit_spec) pairs.
+
+    fit_spec is either a fit-type string / None applied to every scan key, or a
+    dict {scan_key: fit_type} restricting fits to the scan keys it names.
+    See _RESULT_KEYS_FORMAT for the accepted entry forms.
+    """
+    if isinstance(result_keys, (str, tuple)):
+        result_keys = [result_keys]    # a single entry rather than a list of them
+    parsed = []
+    for entry in result_keys:
+        if isinstance(entry, str):
+            parsed.append((entry, None))
+            continue
+        if not (isinstance(entry, (tuple, list)) and len(entry) == 2):
+            raise TypeError(f'Bad result_keys entry {entry!r}.\n{_RESULT_KEYS_FORMAT}')
+        rkey, spec = entry
+        if spec is None or isinstance(spec, str):
+            if isinstance(spec, str) and spec not in _FIT_TYPES:
+                if not isinstance(rkey, str):
+                    _check_fit_type(spec, entry)       # a typo'd fit type
+                # otherwise most likely a bare (routine, result) key with no fit
+                raise ValueError(
+                    f'Bad result_keys entry {entry!r}: {spec!r} is not a fit type. '
+                    f'If {entry!r} is the result key itself, write ({entry!r}, None).\n'
+                    f'{_RESULT_KEYS_FORMAT}')
+            parsed.append((rkey, spec))
+        elif isinstance(spec, dict):
+            parsed.append((rkey, {s: _check_fit_type(f, entry) for s, f in spec.items()}))
+        elif isinstance(spec, (tuple, list)) and len(spec) == 2 and \
+                (spec[1] is None or isinstance(spec[1], str)):
+            parsed.append((rkey, {spec[0]: _check_fit_type(spec[1], entry)}))
+        elif isinstance(spec, list):
+            # several (scan_key, fit) pairs for the same result
+            try:
+                spec = dict(spec)
+            except (TypeError, ValueError):
+                raise TypeError(f'Bad fit spec in result_keys entry {entry!r}.\n'
+                                f'{_RESULT_KEYS_FORMAT}') from None
+            parsed.append((rkey, {s: _check_fit_type(f, entry) for s, f in spec.items()}))
+        else:
+            raise TypeError(f'Bad fit spec in result_keys entry {entry!r}.\n'
+                            f'{_RESULT_KEYS_FORMAT}')
+    return parsed
+
+
+def _fit_for(spec, skey):
+    """Fit type for the (result, skey) subplot given that result's fit spec.
+
+    Scan keys in a spec dict match the plotted scan key by exact key or by short
+    label, so 'TOF_Time' matches the auto-detected global ('TOF_Time', '').
+    """
+    if not isinstance(spec, dict):
+        return spec
+    for s, fit_type in spec.items():
+        if s == skey or col_label(s) == col_label(skey):
+            return fit_type
+    return None
+
+
+def _check_spec_scan_keys(parsed, scan_keys):
+    """Raise if a fit spec names a scan key that is not being plotted."""
+    labels = {col_label(s) for s in scan_keys}
+    for rkey, spec in parsed:
+        if isinstance(spec, dict):
+            for s in spec:
+                if s not in scan_keys and col_label(s) not in labels:
+                    raise ValueError(
+                        f'Fit for {col_label(rkey)!r} names scan key {s!r}, which is not '
+                        f'among the plotted scan keys {[col_label(k) for k in scan_keys]}. '
+                        f'Pass it in scan_keys.')
 
 
 def _do_fit(fit_type, x, y, yerr=None):
@@ -346,29 +431,54 @@ def _do_fit(fit_type, x, y, yerr=None):
     raise ValueError(f'Unknown fit type {fit_type!r}. Choose from: {_FIT_TYPES}')
 
 
-def plot_scan(df, result_keys, scan_keys=None, fits=None, title=None, show=True):
+def plot_scan(df, result_keys, scan_keys=None, title=None, show=True, grid=True):
     """Plot result columns vs scanned globals from a load_scan DataFrame.
+
+    One subplot per (result, scan key) pair::
+
+        fig, fit_results = hf.plot_scan(df, scan_keys=['TOF_Time'], result_keys=[
+            (('live_image_analysis', 'sigma_x (um)'), 'ballistic'),
+            (('live_image_analysis', 'x0_y (um)'),    ('TOF_Time', 'quadratic')),
+            (('live_image_analysis', 'N'),            None),
+        ])
 
     Parameters
     ----------
     df : DataFrame
         As returned by load_scan.
-    result_keys : list
-        Column keys for the y-axis.
-    scan_keys : list or None
-        Column keys to use as the x-axis. None auto-detects varying globals.
-    fits : str, list, or dict, optional
-        Fit to overlay on each subplot: 'mean', 'linear', 'quadratic', 'cubic',
-        'poly4', 'poly5', 'gaussian', 'skew_gaussian', 'exponential',
-        'quadrature' or 'ballistic'. Pass a single string to apply to all
-        subplots, a list (one per subplot pair in order), or a dict keyed by
-        (rkey, skey) tuple or by integer subplot index.
+    result_keys : list of (result_key, fit) pairs
+        result_key is a column key for the y-axis: a (routine, result) tuple,
+        or a bare result name resolved as in resolve_column_key.
+        fit is the fit to overlay on that result's subplots:
+          None                       no fit
+          'ballistic'                this fit against every scan key
+          ('TOF_Time', 'ballistic')  this fit against that scan key only
+          {'TOF_Time': 'ballistic', 'Cs_MOT_Load_Time': 'linear'}
+                                     a different fit per scan key (a list of
+                                     (scan_key, fit) pairs works too)
+        Fit types: 'mean', 'linear', 'quadratic', 'cubic', 'poly4', 'poly5',
+        'gaussian', 'skew_gaussian', 'exponential', 'quadrature', 'ballistic'.
         A 'quadrature' fit draws its subplot with both axes squared, so the
         data, the marked max and the fit coefficients are all in quadrature
-        units for that subplot.
+        units for that subplot.  A bare string entry such as 'N' means no fit.
+    scan_keys : list or None
+        Column keys to use as the x-axis. None auto-detects varying globals.
     title : str or None
         Figure suptitle. Defaults to the filename of the first shot.
+    show : bool
+        Call plt.show() before returning.
+    grid : bool
+        Draw grid lines on each subplot.
+
+    Returns
+    -------
+    fig : Figure
+    fit_results : dict
+        Keyed by (result label, scan label), e.g. ('sigma_x (um)', 'TOF_Time').
+        Each value is the fit's coefficient dict plus 'data_max'; subplots
+        without a fit hold only 'data_max'.
     """
+    parsed = _parse_result_keys(result_keys)
     if title is None:
         try:
             first_path = get_column(df, 'filepath').iloc[0]
@@ -380,8 +490,10 @@ def plot_scan(df, result_keys, scan_keys=None, fits=None, title=None, show=True)
     if not scan_keys:
         raise ValueError('No varying globals found. Pass scan_keys explicitly.')
 
-    pairs = [(rkey, skey) for rkey in result_keys for skey in scan_keys]
-    fit_types = _resolve_fits(fits, pairs)
+    _check_spec_scan_keys(parsed, scan_keys)
+
+    pairs = [(rkey, skey) for rkey, _ in parsed for skey in scan_keys]
+    fit_types = [_fit_for(spec, skey) for _, spec in parsed for skey in scan_keys]
     fit_results = {}
     n = int(np.ceil(np.sqrt(len(pairs))))
 
@@ -446,6 +558,8 @@ def plot_scan(df, result_keys, scan_keys=None, fits=None, title=None, show=True)
                 fit_results[result_key] = {'data_max': data_max}
         else:
             fit_results[result_key] = {'data_max': data_max}
+        if grid:
+            ax.grid(True, alpha=0.3)
         ax.legend(fontsize=8)
 
     for ax in list(flat_axes)[len(pairs):]:
@@ -458,80 +572,107 @@ def plot_scan(df, result_keys, scan_keys=None, fits=None, title=None, show=True)
 
 
 def live_plot_scan(year, month, day, sequence, number, result_keys,
-                   n_shots=None, scan_keys=None, fits=None, poll_interval=2.0):
+                   n_shots=None, scan_keys=None, poll_interval=2.0, grid=True):
     """Poll a sequence folder and replot as shots arrive, until n_shots are done.
+
+    result_keys, scan_keys and grid are as in plot_scan::
+
+        fig, fit_results = hf.live_plot_scan(2026, 12, 11, 'cs_molasses_healthcheck', 1,
+            scan_keys=['TOF_Time'],
+            result_keys=[(('live_image_analysis', 'sigma_x (um)'), 'ballistic'),
+                         (('live_image_analysis', 'x0_y (um)'),    'quadratic')])
 
     n_shots is read automatically from the n_runs attribute of the first h5 file
     if not provided. Retries silently when result columns are missing (lyse not
-    yet finished). Interrupt with Ctrl-C to stop early.
+    yet finished). Interrupt with Ctrl-C to stop early; the last plot drawn is
+    still returned.
+
+    Returns
+    -------
+    fig, fit_results
+        As from plot_scan, for the last plot drawn. (None, {}) if interrupted
+        before any shot had results.
     """
+    # validate up front: inside the polling loop a bad spec would just be
+    # printed and retried forever
+    parsed = _parse_result_keys(result_keys)
+    if scan_keys:
+        _check_spec_scan_keys(parsed, scan_keys)
+    rkeys = [rkey for rkey, _ in parsed]
+
     folder = _sequence_folder(year, month, day, sequence, number)
     print(f'Watching {folder}')
 
+    fig, fit_results = None, {}
     tick = 0
-    while True:
-        tick += 1
-        h5_files = sorted(glob.glob(os.path.join(folder, '*.h5')))
-        n_found = len(h5_files)
+    try:
+        while True:
+            tick += 1
+            h5_files = sorted(glob.glob(os.path.join(folder, '*.h5')))
+            n_found = len(h5_files)
 
-        if not h5_files:
-            clear_output(wait=True)
-            print(f'[{tick}] Waiting for first shot in {folder}')
-            time.sleep(poll_interval)
-            continue
-
-        try:
-            df = get_dataframe_from_shots(h5_files)
-
-            if n_shots is None:
-                try:
-                    n_shots = int(get_column(df, 'n_runs').dropna().iloc[0])
-                except (KeyError, IndexError):
-                    clear_output(wait=True)
-                    print(f'[{tick}] {n_found} file(s) — waiting for n_runs attribute')
-                    time.sleep(poll_interval)
-                    continue
-
-            # Count rows where every result key is non-NaN
-            complete = np.ones(len(df), dtype=bool)
-            for rkey in result_keys:
-                try:
-                    complete &= get_column(df, rkey).notna().values
-                except KeyError:
-                    complete[:] = False
-            n_complete = int(complete.sum())
-
-            if n_complete == 0:
+            if not h5_files:
                 clear_output(wait=True)
-                print(f'[{tick}] {n_found} file(s) — waiting for lyse results '
-                      f'(0/{n_shots} complete)')
+                print(f'[{tick}] Waiting for first shot in {folder}')
                 time.sleep(poll_interval)
                 continue
 
-            plt.close('all')
-            fig, fit_results = plot_scan(df[complete], result_keys, scan_keys=scan_keys, fits=fits, show=False)
-            fig.canvas.draw()
-            pct = n_complete / n_shots * 100
-            bar = (f'<div style="margin:4px 0 8px">'
-                   f'<div style="background:#ddd;border-radius:4px;height:22px">'
-                   f'<div style="background:#4caf50;width:{pct:.0f}%;height:22px;'
-                   f'border-radius:4px;line-height:22px;color:#fff;text-align:center;'
-                   f'font-size:13px">{n_complete}/{n_shots}</div></div></div>')
-            clear_output(wait=True)
-            display(HTML(bar))
-            display(fig)
-            plt.close(fig)
-            print(f'[{tick}] {n_complete}/{n_shots} complete  ({n_found} files found)')
+            try:
+                df = get_dataframe_from_shots(h5_files)
 
-            if n_complete >= n_shots:
-                print(f'Done — all {n_shots} shots processed.')
-                return fit_results, fig
+                if n_shots is None:
+                    try:
+                        n_shots = int(get_column(df, 'n_runs').dropna().iloc[0])
+                    except (KeyError, IndexError):
+                        clear_output(wait=True)
+                        print(f'[{tick}] {n_found} file(s) — waiting for n_runs attribute')
+                        time.sleep(poll_interval)
+                        continue
 
-        except Exception as e:
-            clear_output(wait=True)
-            print(f'[{tick}] {n_found} file(s) — {type(e).__name__}: {e}')
+                # Count rows where every result key is non-NaN
+                complete = np.ones(len(df), dtype=bool)
+                for rkey in rkeys:
+                    try:
+                        complete &= get_column(df, rkey).notna().values
+                    except KeyError:
+                        complete[:] = False
+                n_complete = int(complete.sum())
 
-        time.sleep(poll_interval)
+                if n_complete == 0:
+                    clear_output(wait=True)
+                    print(f'[{tick}] {n_found} file(s) — waiting for lyse results '
+                          f'(0/{n_shots} complete)')
+                    time.sleep(poll_interval)
+                    continue
+
+                plt.close('all')
+                fig, fit_results = plot_scan(df[complete], parsed, scan_keys=scan_keys,
+                                             show=False, grid=grid)
+                fig.canvas.draw()
+                pct = n_complete / n_shots * 100
+                bar = (f'<div style="margin:4px 0 8px">'
+                       f'<div style="background:#ddd;border-radius:4px;height:22px">'
+                       f'<div style="background:#4caf50;width:{pct:.0f}%;height:22px;'
+                       f'border-radius:4px;line-height:22px;color:#fff;text-align:center;'
+                       f'font-size:13px">{n_complete}/{n_shots}</div></div></div>')
+                clear_output(wait=True)
+                display(HTML(bar))
+                display(fig)
+                plt.close(fig)
+                print(f'[{tick}] {n_complete}/{n_shots} complete  ({n_found} files found)')
+
+                if n_complete >= n_shots:
+                    print(f'Done — all {n_shots} shots processed.')
+                    return fig, fit_results
+
+            except Exception as e:
+                clear_output(wait=True)
+                print(f'[{tick}] {n_found} file(s) — {type(e).__name__}: {e}')
+
+            time.sleep(poll_interval)
+    except KeyboardInterrupt:
+        print('Interrupted — returning the last plot drawn.')
+        return fig, fit_results
 
 
 def tof_temperature(fit_results, sigma_key, tof_key='TOF_Time'):
@@ -858,7 +999,7 @@ class Shot:
     def __repr__(self):
         series = self.series
         n_globals = sum(1 for k in series.keys()
-                        if not isinstance(k, tuple) or k[-1] == '')
+                        if len(_key_parts(k)) == 1)
         lines = [f'<Shot {os.path.basename(self.path)}>',
                  f'  {n_globals} globals, {len(series) - n_globals} results']
         if self._datasets:
